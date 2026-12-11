@@ -1,0 +1,86 @@
+{
+  "project": "my-app",
+  "environment": "production",
+  "description": "Microservices stack with isolated Postgres, Redis, and Cloudflare R2 on Railway",
+  "services": [
+    {
+      "name": "postgres",
+      "source": {
+        "image": "postgres:16-alpine"
+      },
+      "sleepApplication": false,
+      "variables": {
+        "POSTGRES_USER": "my-app",
+        "POSTGRES_DB": "my-app"
+      }
+    },
+    {
+      "name": "redis",
+      "source": {
+        "image": "redis:7-alpine"
+      },
+      "sleepApplication": false
+    },
+    {
+      "name": "api",
+      "source": {
+        "repo": "YOUR_GITHUB_USER/my-app"
+      },
+      "branch": "main",
+      "rootDirectory": "/services/api",
+      "healthcheckPath": "/health",
+      "sleepApplication": true,
+      "numReplicas": 1,
+      "variables": {
+        "NODE_ENV": "production",
+        "DATABASE_URL": "postgres://my-app:${{postgres.POSTGRES_PASSWORD}}@postgres.railway.internal:5432/my-app",
+        "REDIS_URL": "redis://redis.railway.internal:6379",
+        "R2_PUBLIC_URL": "https://cdn.my-app.demos.yourdomain.com"
+      },
+      "domains": [
+        {
+          "host": "api.my-app.demos.yourdomain.com",
+          "cloudflareProxied": false
+        }
+      ]
+    },
+    {
+      "name": "worker",
+      "source": {
+        "repo": "YOUR_GITHUB_USER/my-app"
+      },
+      "branch": "main",
+      "rootDirectory": "/services/api",
+      "startCommand": "npm run worker",
+      "sleepApplication": false,
+      "numReplicas": 1,
+      "variables": {
+        "NODE_ENV": "production",
+        "DATABASE_URL": "postgres://my-app:${{postgres.POSTGRES_PASSWORD}}@postgres.railway.internal:5432/my-app",
+        "REDIS_URL": "redis://redis.railway.internal:6379"
+      }
+    },
+    {
+      "name": "web",
+      "source": {
+        "repo": "YOUR_GITHUB_USER/my-app"
+      },
+      "branch": "main",
+      "rootDirectory": "/services/web",
+      "healthcheckPath": "/",
+      "sleepApplication": true,
+      "numReplicas": 1,
+      "variables": {
+        "NODE_ENV": "production",
+        "NEXT_PUBLIC_API_URL": "https://api.my-app.demos.yourdomain.com",
+        "NEXT_PUBLIC_MEDIA_CDN_URL": "https://cdn.my-app.demos.yourdomain.com"
+      },
+      "domains": [
+        {
+          "host": "my-app.demos.yourdomain.com",
+          "cloudflareProxied": false
+        }
+      ]
+    }
+  ]
+}
