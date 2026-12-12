@@ -4,6 +4,8 @@ A zero-dependency, API-driven deployment toolkit for shipping monoliths and micr
 
 > **First-Time Setup:** Follow [`WALKTHROUGH.md`](./WALKTHROUGH.md) — you only touch the Railway web UI **once** to generate a single API token.
 >
+> **Onboarding Any Project with an AI Agent:** Copy-paste a prompt from [`ONBOARDING_PROMPT.md`](./ONBOARDING_PROMPT.md) into an agent working in your target repo.
+>
 > **AI Agents:** Read [`AGENT_RUNBOOK.md`](./AGENT_RUNBOOK.md) for deterministic execution rules, `ship.json` schema, exit codes, and troubleshooting.
 
 ---
