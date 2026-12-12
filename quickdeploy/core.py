@@ -151,6 +151,39 @@ mutation CustomDomainCreate($input: CustomDomainCreateInput!) {
 }
 """
 
+M_VOLUME_CREATE = """
+mutation VolumeCreate($input: VolumeCreateInput!) {
+  volumeCreate(input: $input) {
+    id
+    name
+  }
+}
+"""
+
+Q_PROJECT_VOLUMES = """
+query ProjectVolumes($id: String!) {
+  project(id: $id) {
+    volumes {
+      edges {
+        node {
+          id
+          name
+          volumeInstances {
+            edges {
+              node {
+                serviceId
+                environmentId
+                mountPath
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 M_SERVICE_INSTANCE_DEPLOY = """
 mutation ServiceInstanceDeploy($serviceId: String!, $environmentId: String!, $latestCommit: Boolean) {
   serviceInstanceDeploy(serviceId: $serviceId, environmentId: $environmentId, latestCommit: $latestCommit)
@@ -436,6 +469,54 @@ def ensure_service(
     if client.dry_run:
         return f"dry-run-service-{name}"
     return data["serviceCreate"]["id"]
+
+
+def ensure_service_volume(
+    client: RailwayClient,
+    project_id: str,
+    environment_id: str,
+    service_id: str,
+    svc_cfg: dict[str, Any],
+) -> Optional[str]:
+    mount_path = svc_cfg.get("volumeMountPath")
+    if not mount_path:
+        return None
+
+    if not client.dry_run:
+        try:
+            vdata = client.gql(Q_PROJECT_VOLUMES, {"id": project_id}, mutating=False)
+            for vol in _edges_nodes((vdata.get("project") or {}).get("volumes")):
+                for inst in _edges_nodes(vol.get("volumeInstances")):
+                    if (
+                        inst.get("serviceId") == service_id
+                        and inst.get("environmentId") == environment_id
+                        and inst.get("mountPath") == mount_path
+                    ):
+                        print(f"Persistent volume already mounted on '{svc_cfg['name']}' at {mount_path} ({vol['id']})")
+                        return vol["id"]
+        except Exception as exc:
+            print(f"Warning: could not inspect existing volumes ({exc}); attempting volumeCreate...")
+
+    print(f"Creating persistent volume for '{svc_cfg['name']}' at {mount_path}...")
+    try:
+        res = client.gql(
+            M_VOLUME_CREATE,
+            {
+                "input": {
+                    "projectId": project_id,
+                    "environmentId": environment_id,
+                    "serviceId": service_id,
+                    "mountPath": mount_path,
+                }
+            },
+            mutating=True,
+        )
+        if client.dry_run:
+            return f"dry-run-volume-{svc_cfg['name']}"
+        return (res.get("volumeCreate") or {}).get("id")
+    except Exception as exc:
+        print(f"Warning: volumeCreate failed for '{svc_cfg['name']}' ({exc}); continuing.")
+        return None
 
 
 def configure_service_instance(
@@ -727,6 +808,7 @@ def deploy_stack(
     for svc_cfg in config["services"]:
         was_existing = svc_cfg["name"] in existing_services
         svc_id = ensure_service(client, project_id, existing_services, svc_cfg)
+        ensure_service_volume(client, project_id, environment_id, svc_id, svc_cfg)
         configure_service_instance(client, svc_id, environment_id, svc_cfg)
 
         merged_vars: dict[str, str] = {}

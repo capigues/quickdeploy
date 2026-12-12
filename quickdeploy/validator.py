@@ -66,6 +66,10 @@ def validate_manifest(config_path: Path) -> list[str]:
         if hc is not None and (not isinstance(hc, str) or not hc.startswith("/")):
             errors.append(f"{prefix}.healthcheckPath must start with '/' (e.g. '/health').")
 
+        vol_mount = svc.get("volumeMountPath")
+        if vol_mount is not None and (not isinstance(vol_mount, str) or not vol_mount.startswith("/")):
+            errors.append(f"{prefix}.volumeMountPath must start with '/' (e.g. '/var/lib/postgresql/data').")
+
         replicas = svc.get("numReplicas")
         if replicas is not None and (not isinstance(replicas, int) or replicas < 1):
             errors.append(f"{prefix}.numReplicas must be an integer >= 1.")

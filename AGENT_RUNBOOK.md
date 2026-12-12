@@ -60,6 +60,7 @@ Validation rules enforced by `quickdeploy validate`:
 - `project` and every `services[].name`: lowercase alphanumeric + hyphens (`^[a-z0-9][a-z0-9-]{0,62}$`), unique service names.
 - `services[].source`: must set **either** `"repo": "owner/repo"` **or** `"image": "<docker-image>"` (not both).
 - `services[].healthcheckPath`: optional string starting with `/`.
+- `services[].volumeMountPath`: optional persistent Railway Volume mount path starting with `/` (e.g. `"/var/lib/postgresql/data"` for Postgres; pair with `"PGDATA": "/var/lib/postgresql/data/pgdata"` so ext4 `lost+found` doesn't block `initdb`).
 - `services[].numReplicas`: optional integer `>= 1`.
 - `services[].domains[].host`: valid hostname.
 

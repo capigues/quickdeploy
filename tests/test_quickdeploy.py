@@ -26,6 +26,7 @@ class MockState:
         self.variables: dict[str, dict[str, str]] = {}
         self.instance_settings: dict[str, dict[str, Any]] = {}
         self.custom_domains: dict[str, list[dict[str, Any]]] = {}
+        self.volumes: dict[str, list[dict[str, Any]]] = {}
         self.deploy_calls: list[str] = []
         self.dns_records: dict[str, dict[str, Any]] = {}
         self.requests: list[tuple[str, str]] = []
@@ -253,6 +254,34 @@ def make_handler(state: MockState):
                     self._send_json(200, {"data": {"customDomainCreate": dom}})
                     return
 
+                if "query ProjectVolumes" in query:
+                    pid = variables["id"]
+                    edges = [{"node": v} for v in state.volumes.get(pid, [])]
+                    self._send_json(200, {"data": {"project": {"volumes": {"edges": edges}}}})
+                    return
+
+                if "mutation VolumeCreate" in query:
+                    inp = variables["input"]
+                    vid = state.next_id("vol")
+                    vol = {
+                        "id": vid,
+                        "name": f"vol-{inp['serviceId']}",
+                        "volumeInstances": {
+                            "edges": [
+                                {
+                                    "node": {
+                                        "serviceId": inp["serviceId"],
+                                        "environmentId": inp["environmentId"],
+                                        "mountPath": inp["mountPath"],
+                                    }
+                                }
+                            ]
+                        },
+                    }
+                    state.volumes.setdefault(inp["projectId"], []).append(vol)
+                    self._send_json(200, {"data": {"volumeCreate": {"id": vid, "name": vol["name"]}}})
+                    return
+
                 if "mutation ServiceInstanceDeploy" in query:
                     if variables.get("latestCommit") is not True:
                         self._send_json(200, {"errors": [{"message": "latestCommit must be true"}]})
@@ -408,6 +437,9 @@ class QuickdeployRailwayTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertEqual(len(self.state.projects), 1)
             self.assertEqual(len(self.state.services), 2)
+            # Persistent volume created once for postgres
+            proj_id = next(iter(self.state.projects))
+            self.assertEqual(len(self.state.volumes.get(proj_id, [])), 1)
             # Both CNAME and _railway-verify TXT record created
             self.assertEqual(len(self.state.dns_records), 2)
             self.assertEqual(len(self.state.deploy_calls), 2)
@@ -419,11 +451,12 @@ class QuickdeployRailwayTests(unittest.TestCase):
             self.assertEqual(txt_rec["name"], "_railway-verify.sample-app.demos.test.dev")
             self.assertTrue(txt_rec["content"].startswith("railway-verify="))
 
-            # 5. Second live deploy is idempotent (reuses project/services/DNS and skips already-SUCCESS postgres)
+            # 5. Second live deploy is idempotent (reuses project/services/volume/DNS and skips already-SUCCESS postgres)
             rc = cli_main(["deploy", "--config", str(target / "ship.json")])
             self.assertEqual(rc, 0)
             self.assertEqual(len(self.state.projects), 1)
             self.assertEqual(len(self.state.services), 2)
+            self.assertEqual(len(self.state.volumes.get(proj_id, [])), 1)
             self.assertEqual(len(self.state.dns_records), 2)
             # postgres was skipped (already SUCCESS), only app redeployed -> 2 + 1 = 3 total deploys
             self.assertEqual(len(self.state.deploy_calls), 3)

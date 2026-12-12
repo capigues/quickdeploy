@@ -8,10 +8,12 @@
       "source": {
         "image": "postgres:16-alpine"
       },
+      "volumeMountPath": "/var/lib/postgresql/data",
       "sleepApplication": false,
       "variables": {
         "POSTGRES_USER": "my-app",
-        "POSTGRES_DB": "my-app"
+        "POSTGRES_DB": "my-app",
+        "PGDATA": "/var/lib/postgresql/data/pgdata"
       }
     },
     {
